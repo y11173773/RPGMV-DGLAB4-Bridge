@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DG-LAB 4 联动控制台 - 不谙世事的猫娘艾露莎</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="./vendor/qrcode.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-icon">⚡</span>
+        <div>
+          <h1>DG-LAB 4 游戏联动控制台</h1>
+          <div class="subtitle">不谙世事的猫娘艾露莎 · 实时监控与硬件驱动</div>
+        </div>
+      </div>
+      <div class="status-pills">
+        <span id="game-status-pill" class="pill pill-warn">游戏连接中...</span>
+        <span id="dglab-status-pill" class="pill pill-idle">DG-LAB 未连接</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="toggle-master-btn" class="btn btn-primary">联动已开启</button>
+      <button id="emergency-stop-btn" class="btn btn-danger">🛑 一键急停归零</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 第一行：连接扫码 + 游戏状态 + 设备实时监控 -->
+    <section class="grid-3">
+      <!-- 1. DG-LAB 4 App 连接与扫码 -->
+      <article class="card">
+        <div class="card-header">
+          <h2>1. DG-LAB 4 App 配对</h2>
+          <span id="client-count-badge" class="badge">0 个客户端</span>
+        </div>
+        <div class="card-body">
+          <div class="form-row">
+            <label for="ws-url-input">V4 WebSocket 地址</label>
+            <div class="input-group">
+              <input id="ws-url-input" type="text" value="wss://trex.dungeon-lab.cn/v4" />
+              <button id="ws-connect-btn" class="btn btn-sm btn-accent">连接</button>
+            </div>
+          </div>
+          <div class="qr-box">
+            <div id="qr-container" class="qr-placeholder">点击「连接」生成扫码二维码</div>
+            <div id="qr-hint" class="muted-text">打开手机 DG-LAB 4 App → Socket 控制 → 扫描二维码</div>
+          </div>
+          <div class="form-check-row">
+            <label class="switch-label">
+              <input id="auto-open-check" type="checkbox" checked />
+              <span>启动游戏时自动打开本控制台</span>
+            </label>
+          </div>
+        </div>
+      </article>
+
+      <!-- 2. 游戏实时数据 -->
+      <article class="card">
+        <div class="card-header">
+          <h2>2. 游戏内实时状态</h2>
+          <span id="scene-badge" class="badge">等待数据</span>
+        </div>
+        <div class="card-body">
+          <div class="actor-header">
+            <strong id="actor-name">艾露莎</strong>
+            <span id="battle-tag" class="tag">待机</span>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label">
+              <span>HP (生命)</span>
+              <span id="hp-text">0 / 0</span>
+            </div>
+            <div class="progress"><div id="hp-bar" class="progress-fill fill-hp" style="width:0%"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label">
+              <span>MP (精神/抵抗)</span>
+              <span id="mp-text">0 / 0</span>
+            </div>
+            <div class="progress"><div id="mp-bar" class="progress-fill fill-mp" style="width:0%"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label">
+              <span>TP / EP (快感)</span>
+              <span id="tp-text">0 / 100</span>
+            </div>
+            <div class="progress"><div id="tp-bar" class="progress-fill fill-tp" style="width:0%"></div></div>
+          </div>
+          <div class="kv-grid">
+            <div class="kv-item"><span>高潮次数</span><strong id="var-orgasm">0</strong></div>
+            <div class="kv-item"><span>色情度</span><strong id="var-lewd">0</strong></div>
+          </div>
+          <div class="tags-section">
+            <div class="tags-title">当前异常状态与事件标记</div>
+            <div id="active-tags" class="tags-list">
+              <span class="muted-text">暂无激活状态</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 3. 硬件实时输出监控与安全上限 -->
+      <article class="card">
+        <div class="card-header">
+          <h2>3. 硬件输出与安全上限</h2>
+          <button id="refresh-devices-btn" class="btn btn-xs">刷新设备</button>
+        </div>
+        <div class="card-body">
+          <div id="devices-list" class="devices-list">
+            <div class="empty-state">
+              尚未检测到硬件。<br />请先用 DG-LAB 4 App 连接郊狼 / 负鼠后，再扫描左侧二维码。
+            </div>
+          </div>
+          <div class="wave-preview-box">
+            <div class="wave-preview-header">
+              <span>当前输出波形预览</span>
+              <strong id="current-wave-label">无输出</strong>
+            </div>
+            <div id="wave-bars" class="wave-bars"></div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 第二行：详细联动规则设置 -->
+    <section class="card">
+      <div class="card-header">
+        <h2>4. 游戏事件联动规则设置（电击 / 震动独立控制）</h2>
+        <span id="save-status-text" class="muted-text">修改后自动保存</span>
+      </div>
+      <div class="card-body rules-grid">
+        <!-- 1. 受伤掉血（默认只电击、不震动） -->
+        <div class="rule-card">
+          <div class="rule-title-row">
+            <label class="switch-label">
+              <input id="rule-hp-enabled" type="checkbox" />
+              <strong>🩸 主角受伤 (HP 减少)</strong>
+            </label>
+            <button class="btn btn-xs test-rule-btn" data-rule="hpDamage">测试触发</button>
+          </div>
+          <div class="rule-fields">
+            <label>强度计算方式
+              <select id="rule-hp-mode">
+                <option value="percent">按掉血百分比计算</option>
+                <option value="fixed">使用下方固定强度</option>
+              </select>
+            </label>
+            <label>持续时长 (毫秒)
+              <input id="rule-hp-duration" type="number" step="100" min="300" max="15000" />
+            </label>
+            <label>强度模式
+              <select id="rule-hp-temp">
+                <option value="true">临时冲击 (自动回落)</option>
+                <option value="false">叠加强度</option>
+              </select>
+            </label>
+          </div>
+          <div class="device-split">
+            <div class="device-subpanel" id="panel-hp-coyote">
+              <label class="switch-label subpanel-head">
+                <input id="rule-hp-coyote-enabled" type="checkbox" />
+                <span>⚡ 电击 (郊狼)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>固定强度
+                  <input id="rule-hp-coyote-intensity" type="number" min="1" max="200" />
+                </label>
+                <label>百分比系数 (每1%掉血)
+                  <input id="rule-hp-coyote-scale" type="number" step="0.1" min="0.1" max="20" />
+                </label>
+                <label>最小增量
+                  <input id="rule-hp-coyote-min" type="number" min="1" max="100" />
+                </label>
+                <label>最大增量
+                  <input id="rule-hp-coyote-max" type="number" min="1" max="200" />
+                </label>
+                <label class="span-2">郊狼波形
+                  <select id="rule-hp-coyote-wave" class="coyote-wave-select"></select>
+                </label>
+              </div>
+            </div>
+            <div class="device-subpanel" id="panel-hp-ovc">
+              <label class="switch-label subpanel-head">
+                <input id="rule-hp-ovc-enabled" type="checkbox" />
+                <span>📳 震动 (负鼠)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>固定强度 (10的倍数)
+                  <input id="rule-hp-ovc-intensity" type="number" step="10" min="10" max="200" />
+                </label>
+                <label>百分比系数 (每1%掉血)
+                  <input id="rule-hp-ovc-scale" type="number" step="0.5" min="0.5" max="20" />
+                </label>
+                <label>最小增量
+                  <input id="rule-hp-ovc-min" type="number" step="10" min="10" max="100" />
+                </label>
+                <label>最大增量
+                  <input id="rule-hp-ovc-max" type="number" step="10" min="10" max="200" />
+                </label>
+                <label class="span-2">负鼠波形
+                  <select id="rule-hp-ovc-wave" class="ovc-wave-select"></select>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 主角回血（默认只震动、不电击） -->
+        <div class="rule-card">
+          <div class="rule-title-row">
+            <label class="switch-label">
+              <input id="rule-heal-enabled" type="checkbox" />
+              <strong>💚 主角回血 (HP 回复)</strong>
+            </label>
+            <button class="btn btn-xs test-rule-btn" data-rule="hpHeal">测试触发</button>
+          </div>
+          <div class="rule-fields">
+            <label>强度计算方式
+              <select id="rule-heal-mode">
+                <option value="fixed">使用下方固定强度</option>
+                <option value="percent">按回血百分比计算</option>
+              </select>
+            </label>
+            <label>持续时长 (毫秒)
+              <input id="rule-heal-duration" type="number" step="100" min="300" max="15000" />
+            </label>
+            <label>强度模式
+              <select id="rule-heal-temp">
+                <option value="true">临时冲击 (自动回落)</option>
+                <option value="false">叠加强度</option>
+              </select>
+            </label>
+          </div>
+          <div class="device-split">
+            <div class="device-subpanel" id="panel-heal-coyote">
+              <label class="switch-label subpanel-head">
+                <input id="rule-heal-coyote-enabled" type="checkbox" />
+                <span>⚡ 电击 (郊狼)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>固定强度
+                  <input id="rule-heal-coyote-intensity" type="number" min="1" max="200" />
+                </label>
+                <label>百分比系数 (每1%回血)
+                  <input id="rule-heal-coyote-scale" type="number" step="0.1" min="0.1" max="20" />
+                </label>
+                <label>最小增量
+                  <input id="rule-heal-coyote-min" type="number" min="1" max="100" />
+                </label>
+                <label>最大增量
+                  <input id="rule-heal-coyote-max" type="number" min="1" max="200" />
+                </label>
+                <label class="span-2">郊狼波形
+                  <select id="rule-heal-coyote-wave" class="coyote-wave-select"></select>
+                </label>
+              </div>
+            </div>
+            <div class="device-subpanel" id="panel-heal-ovc">
+              <label class="switch-label subpanel-head">
+                <input id="rule-heal-ovc-enabled" type="checkbox" />
+                <span>📳 震动 (负鼠)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>固定强度 (10的倍数)
+                  <input id="rule-heal-ovc-intensity" type="number" step="10" min="10" max="200" />
+                </label>
+                <label>百分比系数 (每1%回血)
+                  <input id="rule-heal-ovc-scale" type="number" step="0.5" min="0.5" max="20" />
+                </label>
+                <label>最小增量
+                  <input id="rule-heal-ovc-min" type="number" step="10" min="10" max="100" />
+                </label>
+                <label>最大增量
+                  <input id="rule-heal-ovc-max" type="number" step="10" min="10" max="200" />
+                </label>
+                <label class="span-2">负鼠波形
+                  <select id="rule-heal-ovc-wave" class="ovc-wave-select"></select>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 战败/剧情 H 事件实时同步 -->
+        <div class="rule-card">
+          <div class="rule-title-row">
+            <label class="switch-label">
+              <input id="rule-haction-enabled" type="checkbox" />
+              <strong>🔞 H 事件 / 战败后剧情 H 同步（插入·抽插·口交·侵犯）</strong>
+            </label>
+            <button class="btn btn-xs test-rule-btn" data-rule="hAction">测试触发</button>
+          </div>
+          <div class="rule-fields">
+            <label>持续时长 (毫秒)
+              <input id="rule-haction-duration" type="number" step="100" min="300" max="15000" />
+            </label>
+          </div>
+          <div class="device-split">
+            <div class="device-subpanel" id="panel-haction-coyote">
+              <label class="switch-label subpanel-head">
+                <input id="rule-haction-coyote-enabled" type="checkbox" />
+                <span>⚡ 电击 (郊狼)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>电击强度
+                  <input id="rule-haction-coyote-intensity" type="number" min="1" max="200" />
+                </label>
+                <label>郊狼波形
+                  <select id="rule-haction-coyote-wave" class="coyote-wave-select"></select>
+                </label>
+              </div>
+            </div>
+            <div class="device-subpanel" id="panel-haction-ovc">
+              <label class="switch-label subpanel-head">
+                <input id="rule-haction-ovc-enabled" type="checkbox" />
+                <span>📳 震动 (负鼠)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>震动强度 (10的倍数)
+                  <input id="rule-haction-ovc-intensity" type="number" step="10" min="10" max="200" />
+                </label>
+                <label>负鼠波形
+                  <select id="rule-haction-ovc-wave" class="ovc-wave-select"></select>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. 战斗胜利反馈 -->
+        <div class="rule-card">
+          <div class="rule-title-row">
+            <label class="switch-label">
+              <input id="rule-victory-enabled" type="checkbox" />
+              <strong>🏆 战斗胜利反馈</strong>
+            </label>
+            <button class="btn btn-xs test-rule-btn" data-rule="battleVictory">测试触发</button>
+          </div>
+          <div class="rule-fields">
+            <label>持续时长 (毫秒)
+              <input id="rule-victory-duration" type="number" step="100" min="300" max="20000" />
+            </label>
+          </div>
+          <div class="device-split">
+            <div class="device-subpanel" id="panel-victory-coyote">
+              <label class="switch-label subpanel-head">
+                <input id="rule-victory-coyote-enabled" type="checkbox" />
+                <span>⚡ 电击 (郊狼)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>电击强度
+                  <input id="rule-victory-coyote-intensity" type="number" min="1" max="200" />
+                </label>
+                <label>郊狼波形
+                  <select id="rule-victory-coyote-wave" class="coyote-wave-select"></select>
+                </label>
+              </div>
+            </div>
+            <div class="device-subpanel" id="panel-victory-ovc">
+              <label class="switch-label subpanel-head">
+                <input id="rule-victory-ovc-enabled" type="checkbox" />
+                <span>📳 震动 (负鼠)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>震动强度 (10的倍数)
+                  <input id="rule-victory-ovc-intensity" type="number" step="10" min="10" max="200" />
+                </label>
+                <label>负鼠波形
+                  <select id="rule-victory-ovc-wave" class="ovc-wave-select"></select>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. 战斗败北惩罚 -->
+        <div class="rule-card">
+          <div class="rule-title-row">
+            <label class="switch-label">
+              <input id="rule-defeat-enabled" type="checkbox" />
+              <strong>💀 战斗败北惩罚</strong>
+            </label>
+            <button class="btn btn-xs test-rule-btn" data-rule="battleDefeat">测试触发</button>
+          </div>
+          <div class="rule-fields">
+            <label>持续时长 (毫秒)
+              <input id="rule-defeat-duration" type="number" step="100" min="500" max="20000" />
+            </label>
+          </div>
+          <div class="device-split">
+            <div class="device-subpanel" id="panel-defeat-coyote">
+              <label class="switch-label subpanel-head">
+                <input id="rule-defeat-coyote-enabled" type="checkbox" />
+                <span>⚡ 电击 (郊狼)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>电击强度
+                  <input id="rule-defeat-coyote-intensity" type="number" min="1" max="200" />
+                </label>
+                <label>郊狼波形
+                  <select id="rule-defeat-coyote-wave" class="coyote-wave-select"></select>
+                </label>
+              </div>
+            </div>
+            <div class="device-subpanel" id="panel-defeat-ovc">
+              <label class="switch-label subpanel-head">
+                <input id="rule-defeat-ovc-enabled" type="checkbox" />
+                <span>📳 震动 (负鼠)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>震动强度 (10的倍数)
+                  <input id="rule-defeat-ovc-intensity" type="number" step="10" min="10" max="200" />
+                </label>
+                <label>负鼠波形
+                  <select id="rule-defeat-ovc-wave" class="ovc-wave-select"></select>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. 精神/MP减少 -->
+        <div class="rule-card">
+          <div class="rule-title-row">
+            <label class="switch-label">
+              <input id="rule-mp-enabled" type="checkbox" />
+              <strong>💫 精神消耗 (MP 减少)</strong>
+            </label>
+            <button class="btn btn-xs test-rule-btn" data-rule="mpDamage">测试触发</button>
+          </div>
+          <div class="rule-fields">
+            <label>持续时长 (毫秒)
+              <input id="rule-mp-duration" type="number" step="100" min="300" max="15000" />
+            </label>
+          </div>
+          <div class="device-split">
+            <div class="device-subpanel" id="panel-mp-coyote">
+              <label class="switch-label subpanel-head">
+                <input id="rule-mp-coyote-enabled" type="checkbox" />
+                <span>⚡ 电击 (郊狼)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>电击强度
+                  <input id="rule-mp-coyote-intensity" type="number" min="1" max="200" />
+                </label>
+                <label>郊狼波形
+                  <select id="rule-mp-coyote-wave" class="coyote-wave-select"></select>
+                </label>
+              </div>
+            </div>
+            <div class="device-subpanel" id="panel-mp-ovc">
+              <label class="switch-label subpanel-head">
+                <input id="rule-mp-ovc-enabled" type="checkbox" />
+                <span>📳 震动 (负鼠)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>震动强度 (10的倍数)
+                  <input id="rule-mp-ovc-intensity" type="number" step="10" min="10" max="200" />
+                </label>
+                <label>负鼠波形
+                  <select id="rule-mp-ovc-wave" class="ovc-wave-select"></select>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. 快感/TP上升 -->
+        <div class="rule-card">
+          <div class="rule-title-row">
+            <label class="switch-label">
+              <input id="rule-ep-enabled" type="checkbox" />
+              <strong>💓 快感上升 (TP / EP 增加)</strong>
+            </label>
+            <button class="btn btn-xs test-rule-btn" data-rule="epGain">测试触发</button>
+          </div>
+          <div class="rule-fields">
+            <label>持续时长 (毫秒)
+              <input id="rule-ep-duration" type="number" step="100" min="300" max="15000" />
+            </label>
+          </div>
+          <div class="device-split">
+            <div class="device-subpanel" id="panel-ep-coyote">
+              <label class="switch-label subpanel-head">
+                <input id="rule-ep-coyote-enabled" type="checkbox" />
+                <span>⚡ 电击 (郊狼)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>电击强度
+                  <input id="rule-ep-coyote-intensity" type="number" min="1" max="200" />
+                </label>
+                <label>郊狼波形
+                  <select id="rule-ep-coyote-wave" class="coyote-wave-select"></select>
+                </label>
+              </div>
+            </div>
+            <div class="device-subpanel" id="panel-ep-ovc">
+              <label class="switch-label subpanel-head">
+                <input id="rule-ep-ovc-enabled" type="checkbox" />
+                <span>📳 震动 (负鼠)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>震动强度 (10的倍数)
+                  <input id="rule-ep-ovc-intensity" type="number" step="10" min="10" max="200" />
+                </label>
+                <label>负鼠波形
+                  <select id="rule-ep-ovc-wave" class="ovc-wave-select"></select>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. 高潮爆发 -->
+        <div class="rule-card">
+          <div class="rule-title-row">
+            <label class="switch-label">
+              <input id="rule-orgasm-enabled" type="checkbox" />
+              <strong>💥 高潮 / 绝顶爆发</strong>
+            </label>
+            <button class="btn btn-xs test-rule-btn" data-rule="orgasm">测试触发</button>
+          </div>
+          <div class="rule-fields">
+            <label>持续时长 (毫秒)
+              <input id="rule-orgasm-duration" type="number" step="100" min="500" max="20000" />
+            </label>
+          </div>
+          <div class="device-split">
+            <div class="device-subpanel" id="panel-orgasm-coyote">
+              <label class="switch-label subpanel-head">
+                <input id="rule-orgasm-coyote-enabled" type="checkbox" />
+                <span>⚡ 电击 (郊狼)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>电击强度
+                  <input id="rule-orgasm-coyote-intensity" type="number" min="1" max="200" />
+                </label>
+                <label>郊狼波形
+                  <select id="rule-orgasm-coyote-wave" class="coyote-wave-select"></select>
+                </label>
+              </div>
+            </div>
+            <div class="device-subpanel" id="panel-orgasm-ovc">
+              <label class="switch-label subpanel-head">
+                <input id="rule-orgasm-ovc-enabled" type="checkbox" />
+                <span>📳 震动 (负鼠)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>震动强度 (10的倍数)
+                  <input id="rule-orgasm-ovc-intensity" type="number" step="10" min="10" max="200" />
+                </label>
+                <label>负鼠波形
+                  <select id="rule-orgasm-ovc-wave" class="ovc-wave-select"></select>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. 持续状态循环 -->
+        <div class="rule-card">
+          <div class="rule-title-row">
+            <label class="switch-label">
+              <input id="rule-loop-enabled" type="checkbox" />
+              <strong>🔁 持续状态 / 事件循环刺激</strong>
+            </label>
+            <span id="loop-active-indicator" class="badge">未触发</span>
+          </div>
+          <div class="rule-fields">
+            <label>刷新间隔 (毫秒)
+              <input id="rule-loop-interval" type="number" step="200" min="800" max="10000" />
+            </label>
+          </div>
+          <div class="device-split">
+            <div class="device-subpanel" id="panel-loop-coyote">
+              <label class="switch-label subpanel-head">
+                <input id="rule-loop-coyote-enabled" type="checkbox" />
+                <span>⚡ 电击 (郊狼)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>电击强度
+                  <input id="rule-loop-coyote-intensity" type="number" min="1" max="200" />
+                </label>
+                <label>郊狼波形
+                  <select id="rule-loop-coyote-wave" class="coyote-wave-select"></select>
+                </label>
+              </div>
+            </div>
+            <div class="device-subpanel" id="panel-loop-ovc">
+              <label class="switch-label subpanel-head">
+                <input id="rule-loop-ovc-enabled" type="checkbox" />
+                <span>📳 震动 (负鼠)</span>
+              </label>
+              <div class="subpanel-fields">
+                <label>震动强度 (10的倍数)
+                  <input id="rule-loop-ovc-intensity" type="number" step="10" min="10" max="200" />
+                </label>
+                <label>负鼠波形
+                  <select id="rule-loop-ovc-wave" class="ovc-wave-select"></select>
+                </label>
+              </div>
+            </div>
+          </div>
+          <div class="checkbox-cluster" id="loop-triggers-container"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 第三行：实时日志 -->
+    <section class="card">
+      <div class="card-header">
+        <h2>5. 实时事件与指令日志</h2>
+        <div class="header-btn-group">
+          <button id="copy-log-btn" class="btn btn-xs">📋 复制日志</button>
+          <button id="export-log-btn" class="btn btn-xs btn-accent">📥 导出日志 (.txt)</button>
+          <button id="clear-log-btn" class="btn btn-xs">清空日志</button>
+        </div>
+      </div>
+      <div id="log-list" class="log-list"></div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
